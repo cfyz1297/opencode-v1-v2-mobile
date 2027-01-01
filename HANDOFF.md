@@ -8,7 +8,7 @@
 - Сверка с `dzianisv/opencode-mobile` v0.4.38: разбор `docs/upstream-review-2027-01-01.md`.
 - Взяты: события `message.part.delta` / `session.deleted` / `message.removed` / `session.usage` (#343), диагностика `auth-required` (#211), каталог агента по проекту сессии, guard legacy-списка сессий (#380), XHR-SSE с idle-watchdog (#336), гейтинг header-слотов (#325), отключение `removeClippedSubviews` и ограничение окна списков (#357/#262), lossless-ограничение длинного markdown/кода/ошибок/ввода (#335/#345), длинные промпты и настройка «Время сообщений» (#234), R8 keep-правило для `expo.modules.**` (#330), дедупликация тапов уведомлений.
 - Не переносились: крупный планировщик `#331`, compact/ultra режимы, LaTeX, ar/ja, AMOLED, Play/F-Droid/Sentry-обвязка и 16 КБ CI-гейт (см. таблицу в разборе).
-- Проверка: `check:versions` 0.3.25 (90), `typecheck` чисто, `npm test` 990 passed, покрытие 96.73/85.51/93.19.
+- Проверка: `check:versions` 0.3.25 (90), `typecheck` чисто, `npm test` 990 passed, покрытие 96.73/85.51/93.19. CI-фикс после первого пуша: каталог для сессии в другом каталоге больше не подменяет `catalogClient` активного клиента, иначе `useHiddenModels` считал каталог незагруженным и пикер моделей был пустым.
 
 
 - App: **`cc.agentlabs.opencode`** — Expo/React Native Android-клиент к собственному серверу `opencode serve`. Работает с **обоими поколениями API**: V2 (`/api/*`, opencode 2.x) и V1 (`/session`, `/global/event`, opencode 1.18.x); версия определяется автоматически, в настройках можно включить принудительно.

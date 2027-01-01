@@ -132,6 +132,11 @@ test("loading a session's directory uses that project's client and catalog", asy
   await catalog.getState().load("/project")
   assert.equal(catalog.getState().agent, "review")
   assert.deepEqual(catalog.getState().agents.map((a: { id?: string }) => a.id), ["review"])
+  assert.equal(
+    catalog.getState().catalogClient,
+    state.client,
+    "the active connection client stays the catalog owner for model-visibility scoping",
+  )
 })
 
 test("a stale agent from another project is replaced by the new project's agent", async () => {

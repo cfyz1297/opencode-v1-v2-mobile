@@ -70,7 +70,8 @@ export const useCatalog = create<CatalogState>((set, get) => ({
     const connState = useConnections.getState()
     const { activeConnection } = connState
     const scope = activeConnection?.id ?? null
-    const client = directory ? (connState.clientForDirectory?.(directory) ?? connState.client) : connState.client
+    const baseClient = connState.client
+    const client = directory ? (connState.clientForDirectory?.(directory) ?? baseClient) : baseClient
     if (!client) return
 
     const [agentResult, commandResult, providerResult] = await Promise.all([
@@ -82,7 +83,7 @@ export const useCatalog = create<CatalogState>((set, get) => ({
     // Ignore in-flight responses from a connection or project that changed.
     const after = useConnections.getState()
     const afterClient = directory ? (after.clientForDirectory?.(directory) ?? after.client) : after.client
-    if (afterClient !== client || (after.activeConnection?.id ?? null) !== scope) return
+    if (afterClient !== client || after.client !== baseClient || (after.activeConnection?.id ?? null) !== scope) return
 
     const agents = Array.isArray(agentResult) ? agentResult : []
     const commands = Array.isArray(commandResult) ? commandResult : []
@@ -153,7 +154,10 @@ export const useCatalog = create<CatalogState>((set, get) => ({
         : existing // network failure — keep current choice
 
     set((state) => ({
-      catalogClient: client,
+      // Keep the active connection's base client as the owner so hooks that
+      // verify the catalog belongs to this connection (model visibility and
+      // favorites scope) stay loaded when a session is in another directory.
+      catalogClient: baseClient,
       catalogConnection: scope,
       agents: visible,
       commands,
