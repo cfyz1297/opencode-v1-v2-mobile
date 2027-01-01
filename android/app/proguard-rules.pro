@@ -11,4 +11,8 @@
 -keep class com.swmansion.reanimated.** { *; }
 -keep class com.facebook.react.turbomodule.** { *; }
 
+# Expo modules: R8 full mode can remove ModuleRegistryProvider / SecureStore
+# reflection entry points (upstream #330). Keep the module classes.
+-keep class expo.modules.** { *; }
+
 # Add any project specific keep options here:

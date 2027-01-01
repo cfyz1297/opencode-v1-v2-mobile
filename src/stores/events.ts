@@ -804,10 +804,21 @@ export const useEvents = create<EventsState>((set, get) => ({
               break
             }
 
+            case "message.part.delta": {
+              markSessionActivity(props.sessionID as string | undefined)
+              useSessions.getState().handleEvent({ type, properties: props } as any)
+              break
+            }
+
             case "session.updated": {
               const info = props.info as Session | undefined
               if (!info) break
               useSessions.getState().handleEvent({ type, properties: { info } } as any)
+              break
+            }
+
+            case "session.usage": {
+              useSessions.getState().handleEvent({ type, properties: props } as any)
               break
             }
 
@@ -827,6 +838,38 @@ export const useEvents = create<EventsState>((set, get) => ({
                 if (exists) return {}
                 return { sessions: [info, ...state.sessions] }
               })
+              break
+            }
+
+            case "session.deleted": {
+              // Drop a session deleted elsewhere (another client, the TUI) from
+              // the lists, and close it if it is open. opencode 1.x sends the
+              // whole session in `info`, newer servers only `sessionID`.
+              const info = props.info as Session | undefined
+              const deletedID = info?.id ?? (props.sessionID as string | undefined)
+              if (!deletedID) break
+              useSessions.setState((state) => {
+                const childrenByParent = Object.fromEntries(
+                  Object.entries(state.childrenByParent).map(([parentID, list]) => [
+                    parentID,
+                    list.filter((s) => s.id !== deletedID),
+                  ]),
+                )
+                return {
+                  sessions: state.sessions.filter((s) => s.id !== deletedID),
+                  childrenByParent,
+                  ...(state.currentSession?.id === deletedID
+                    ? { currentSession: null, messages: [], parts: {} }
+                    : {}),
+                }
+              })
+              break
+            }
+
+            case "message.removed": {
+              // sessions.handleEvent knows how to drop a message (e.g. after a
+              // revert cleanup) — it just never received it.
+              useSessions.getState().handleEvent({ type, properties: props } as any)
               break
             }
 

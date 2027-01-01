@@ -37,6 +37,14 @@ test("CodeBlock wraps code in the shared horizontal-scroll ScrollView", () => {
   assert.doesNotMatch(src, /numberOfLines/, "CodeBlock must not truncate code text with numberOfLines")
 })
 
+test("CodeBlock bounds huge code blocks without dropping content", () => {
+  const src = readComponent("markdown/CodeBlock.tsx")
+  assert.match(src, /MAX_INITIAL_LINES/, "large blocks mount only an initial window")
+  assert.match(src, /chunkText\(line\)/, "long lines split into bounded Text chunks")
+  assert.match(src, /Clipboard\.setStringAsync\(code\)/, "Copy still receives the raw code")
+  assert.match(src, /code-block-expand/, "the rest is reachable by an expand action")
+})
+
 test("DiffView and CodeBlock both source the config from the shared, unit-tested module", () => {
   const diffView = readComponent("chat/DiffView.tsx")
   const codeBlock = readComponent("markdown/CodeBlock.tsx")

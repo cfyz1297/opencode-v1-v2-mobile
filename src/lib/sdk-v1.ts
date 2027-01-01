@@ -8,9 +8,11 @@
 // are the same ones v2-compat.ts maps V2 responses into, so stores and screens
 // are unchanged.
 //
-// expo/fetch provides WinterCG-compliant fetch with ReadableStream support for SSE
+// SSE uses XHR progressive streaming on device (sse-xhr.ts); expo/fetch is the
+// Node-test fallback when XMLHttpRequest is absent.
 import { fetch as expoFetch } from "expo/fetch"
-import { CONNECT_TIMEOUT_MS, dialStream, SSEParser } from "./sse"
+import { SSEParser } from "./sse"
+import { streamSseText } from "./sse-xhr"
 import { ApiError, apiErrorFor } from "./api-error"
 import { createHeaders, fetchWithTimeout, request } from "./http"
 import { loadSessionList } from "./session-list"
@@ -105,35 +107,21 @@ export function createV1Client(config: ClientConfig) {
         delete headers["Content-Type"]
         headers["Accept-Encoding"] = "identity"
 
-        const response = await dialStream(expoFetch, url, { headers, signal }, CONNECT_TIMEOUT_MS)
-        if (!response.ok || !response.body) {
-          throw apiErrorFor(response.status, `Failed to connect to event stream: ${response.status}`)
-        }
-
-        const reader = response.body.getReader()
-        const decoder = new TextDecoder()
         const parser = new SSEParser()
-        try {
-          while (true) {
-            const { done, value } = await reader.read()
-            if (done) break
-            onActivity?.()
-            for (const data of parser.push(decoder.decode(value, { stream: true }))) {
-              try {
-                yield normalizeV1Event(JSON.parse(data) as Event)
-              } catch (err) {
-                console.warn("[SSE] Failed to parse event", {
-                  length: data.length,
-                  error: err instanceof Error ? err.message : String(err),
-                })
-              }
+        for await (const text of streamSseText({ url, headers, signal, onActivity, fetchImpl: expoFetch })) {
+          for (const data of parser.push(text)) {
+            try {
+              yield normalizeV1Event(JSON.parse(data) as Event)
+            } catch (err) {
+              console.warn("[SSE] Failed to parse event", {
+                length: data.length,
+                error: err instanceof Error ? err.message : String(err),
+              })
             }
-            // One macrotask per chunk keeps taps and navigation alive while a
-            // buffered backlog drains after the app resumes from the background.
-            await new Promise((resolve) => setTimeout(resolve, 0))
           }
-        } finally {
-          reader.releaseLock()
+          // One macrotask per chunk keeps taps and navigation alive while a
+          // buffered backlog drains after the app resumes from the background.
+          await new Promise((resolve) => setTimeout(resolve, 0))
         }
       },
     },

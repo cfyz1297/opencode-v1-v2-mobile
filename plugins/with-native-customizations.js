@@ -157,6 +157,24 @@ function withCleartextTraffic(config) {
   })
 }
 
+// Expo prebuild can regenerate android/app/proguard-rules.pro from the
+// template; re-apply the R8 keep rule there so release builds never lose the
+// Expo module registry / SecureStore reflection entry points (upstream #330).
+function withProguardKeepRules(config) {
+  return withDangerousMod(config, [
+    'android',
+    async (cfg) => {
+      const file = path.join(cfg.modRequest.platformProjectRoot, 'app', 'proguard-rules.pro')
+      const rule = '-keep class expo.modules.** { *; }'
+      const current = fs.existsSync(file) ? fs.readFileSync(file, 'utf8') : ''
+      if (!current.includes(rule)) {
+        fs.writeFileSync(file, `${current.trimEnd()}\n${rule}\n`)
+      }
+      return cfg
+    },
+  ])
+}
+
 // --- Keep-alive foreground service -------------------------------------------
 //
 // Android freezes a backgrounded RN process, which kills the SSE socket the
@@ -282,8 +300,10 @@ const plugin = createRunOncePlugin(
   (config) =>
     withCleartextTraffic(
       withImeReporter(
-        withKeepAliveRegistration(
-          withKeepAliveManifest(withKeepAliveSources(withReleaseSigning(config))),
+        withProguardKeepRules(
+          withKeepAliveRegistration(
+            withKeepAliveManifest(withKeepAliveSources(withReleaseSigning(config))),
+          ),
         ),
       ),
     ),

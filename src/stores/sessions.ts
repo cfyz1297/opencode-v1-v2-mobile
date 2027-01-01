@@ -3,7 +3,8 @@ import { ApiError, type Session, type Message, type Part, type Event, type Messa
 import { useConnections } from "./connections"
 import { useSettings } from "./settings"
 import { extractPromptFromParts, type PromptFromParts } from "../lib/prompt-from-parts"
-import { mergeIncomingMessage, reconcileTemps } from "../lib/message-merge"
+import { applyPartDelta, mergeIncomingMessage, reconcileTemps } from "../lib/message-merge"
+import { mergeSessionUpdate, withSessionUsage } from "../lib/session-usage"
 import { isColdSessionLoad, isLiveEventForSession } from "../lib/session-load-reconcile"
 import { createPartBatcher } from "../lib/part-batch"
 import { shouldApplyPartUpdate } from "../lib/part-order"
@@ -685,6 +686,26 @@ export const useSessions = create<SessionsState>((set, get) => ({
         break
       }
 
+      case "message.part.delta": {
+        const { sessionID, messageID, partID, field, delta } = props as {
+          sessionID?: string
+          messageID?: string
+          partID?: string
+          field?: string
+          delta?: string
+        }
+        if (!messageID || !partID || !field || typeof delta !== "string") return
+        if (sessionID && sessionID !== currentSession.id) return
+        set((state) => {
+          const messageParts = state.parts[messageID]
+          if (!messageParts) return {}
+          const next = applyPartDelta(messageParts, partID, field, delta)
+          if (next === messageParts) return {}
+          return { parts: { ...state.parts, [messageID]: next }, isLoading: false }
+        })
+        break
+      }
+
       case "message.removed": {
         const messageID = props.messageID as string
         if (!messageID) return
@@ -700,9 +721,29 @@ export const useSessions = create<SessionsState>((set, get) => ({
         if (!session?.id) return
 
         set((state) => ({
-          sessions: state.sessions.map((s) => (s.id === session.id ? session : s)),
-          currentSession: state.currentSession?.id === session.id ? session : state.currentSession,
+          sessions: state.sessions.map((s) => (s.id === session.id ? mergeSessionUpdate(s, session) : s)),
+          currentSession:
+            state.currentSession?.id === session.id
+              ? mergeSessionUpdate(state.currentSession, session)
+              : state.currentSession,
           isLoading: isLiveEventForSession(session.id, state.currentSession?.id) ? false : state.isLoading,
+        }))
+        break
+      }
+
+      case "session.usage": {
+        const { sessionID, cost, tokens } = props as {
+          sessionID?: string
+          cost?: number
+          tokens?: Session["tokens"]
+        }
+        if (!sessionID) return
+        set((state) => ({
+          sessions: state.sessions.map((s) => (s.id === sessionID ? withSessionUsage(s, { cost, tokens }) : s)),
+          currentSession:
+            state.currentSession?.id === sessionID
+              ? withSessionUsage(state.currentSession, { cost, tokens })
+              : state.currentSession,
         }))
         break
       }

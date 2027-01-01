@@ -116,3 +116,9 @@ test("URLs are linkified in plain text, backticks and user messages", () => {
   // heading renders at body size (the header comment's rule).
   assert.match(markdown, /this\.link\(segment\.text, segment\.url, \[this\.base, styles, this\.linkStyle\]\)/)
 })
+
+test("long rendered text is bounded by splitting into sibling Text nodes", () => {
+  assert.match(markdown, /chunkText\(/, "markdown text must be chunked, not measured as one giant Text")
+  const bubble = readFileSync(new URL("../chat/MessageBubble.tsx", import.meta.url), "utf8")
+  assert.match(bubble, /chunkText\(message\.error\.message/, "provider errors can be arbitrarily long")
+})

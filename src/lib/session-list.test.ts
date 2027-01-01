@@ -119,6 +119,18 @@ test("loadSessionList: non-404 experimental error propagates (no silent fallback
   assert.ok(!t.calls.some((c) => c.startsWith("legacy")), "500 must NOT fall back to legacy")
 })
 
+test("loadSessionList: a legacy envelope or empty body becomes an empty list", async () => {
+  // Old/proxied servers can answer GET /session with an object or undefined;
+  // putting that into the store crashed the sessions screen render.
+  for (const legacy of [{ data: [] }, undefined, null, "html"] as unknown[]) {
+    const t = {
+      getExperimental: async () => null,
+      getLegacy: async () => legacy,
+    } as unknown as SessionListTransport
+    assert.deepEqual(await loadSessionList(t, { roots: true }), [], `payload ${JSON.stringify(legacy)}`)
+  }
+})
+
 test("normalizeSessions: tolerates non-array input", () => {
   assert.deepEqual(normalizeSessions(undefined as unknown as Session[]), [])
 })

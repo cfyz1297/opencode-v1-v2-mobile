@@ -36,6 +36,11 @@ function harness() {
     "../lib/message-merge": {
       mergeIncomingMessage: (messages: unknown[]) => messages,
       reconcileTemps: (_f: unknown, fetchedParts: unknown) => ({ messages: [], parts: fetchedParts }),
+      applyPartDelta: (parts: unknown) => parts,
+    },
+    "../lib/session-usage": {
+      mergeSessionUpdate: (_prior: unknown, next: unknown) => next,
+      withSessionUsage: (session: unknown) => session,
     },
     "../lib/session-load-reconcile": { isColdSessionLoad: () => true, isLiveEventForSession: () => true },
     "../lib/part-batch": { createPartBatcher },

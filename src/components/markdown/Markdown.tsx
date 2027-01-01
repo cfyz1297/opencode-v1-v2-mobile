@@ -1,4 +1,4 @@
-import { useMemo, type ReactNode } from "react"
+import { cloneElement, isValidElement, useMemo, type ReactElement, type ReactNode } from "react"
 import {
   View,
   Text,
@@ -17,6 +17,7 @@ import { openLink } from "./open-link"
 import { LINK_COLOR } from "./link-color"
 import { createMarkdownKeys } from "../../lib/markdown-keys"
 import { extractSingleUrl, splitTextWithUrls } from "../../lib/linkify"
+import { chunkText, MAX_TEXT_CHARS } from "../../lib/text-bounds"
 import i18n from "../../lib/i18n/config"
 
 // react-native-marked's base Renderer hardcodes `selectable` on every plain
@@ -65,11 +66,35 @@ export class CustomRenderer extends Renderer {
   }
 
   private plainText(children: string | ReactNode[], styles?: StyleProp<TextStyle>): ReactNode {
-    return (
-      <Text key={this.getKey()} style={[this.base, styles]} selectable={!hasLink(children)}>
-        {children}
+    if (typeof children === "string") {
+      if (children.length <= MAX_TEXT_CHARS) {
+        return (
+          <Text key={this.getKey()} style={[this.base, styles]} selectable={!hasLink(children)}>
+            {children}
+          </Text>
+        )
+      }
+      // Bounded rendering: sibling Texts keep each Android measure bounded
+      // while remaining lossless (chunkText joins back to the original).
+      return chunkText(children).map((chunk) => (
+        <Text key={this.getKey()} style={[this.base, styles]} selectable>
+          {chunk}
+        </Text>
+      ))
+    }
+    const bins = this.binLeaves(children.flatMap((child) => this.splitNode(child)))
+    if (bins.length <= 1) {
+      return (
+        <Text key={this.getKey()} style={[this.base, styles]} selectable={!hasLink(children)}>
+          {children}
+        </Text>
+      )
+    }
+    return bins.map((bin) => (
+      <Text key={this.getKey()} style={[this.base, styles]} selectable={!hasLink(bin)}>
+        {bin}
       </Text>
-    )
+    ))
   }
 
   code(text: string, language?: string, containerStyle?: ViewStyle, _textStyle?: TextStyle) {
@@ -101,7 +126,7 @@ export class CustomRenderer extends Renderer {
   // link was highlighted but never opened. Presses go through openLink, which
   // offers Copy when nothing can open the URL.
   link(children: string | ReactNode[], href: string, styles?: StyleProp<TextStyle>, _title?: string): ReactNode {
-    return (
+    const makeLink = (kids: ReactNode) => (
       <Text
         key={this.getKey()}
         style={styles}
@@ -109,9 +134,16 @@ export class CustomRenderer extends Renderer {
         accessibilityHint={i18n.t("chat.link.hint")}
         onPress={() => openLink(href)}
       >
-        {children}
+        {kids}
       </Text>
     )
+    if (typeof children === "string") {
+      if (children.length <= MAX_TEXT_CHARS) return makeLink(children)
+      return chunkText(children).map((chunk) => makeLink(chunk))
+    }
+    const bins = this.binLeaves(children.flatMap((child) => this.splitNode(child)))
+    if (bins.length <= 1) return makeLink(children)
+    return bins.map((bin) => makeLink(bin))
   }
 
   strong(children: string | ReactNode[], styles?: TextStyle): ReactNode {
@@ -162,6 +194,58 @@ export class CustomRenderer extends Renderer {
     // dependency array and refetches on every render (issue #262).
     if (uri.endsWith(".svg")) return super.image(uri, alt, style, title)
     return <MarkdownImage key={this.getKey()} uri={uri} alt={alt || title} style={style} />
+  }
+
+  private splitNode(node: ReactNode): ReactNode[] {
+    if (typeof node === "string") {
+      return node.length <= MAX_TEXT_CHARS ? [node] : chunkText(node)
+    }
+    if (Array.isArray(node)) {
+      return node.flatMap((child) => this.splitNode(child))
+    }
+    if (isValidElement(node)) {
+      const element = node as ReactElement<{ children?: ReactNode }>
+      const kids = element.props.children
+      if (typeof kids === "string") {
+        if (kids.length <= MAX_TEXT_CHARS) return [node]
+        return chunkText(kids).map((chunk) => cloneElement(element, { key: this.getKey() }, chunk))
+      }
+      if (Array.isArray(kids)) {
+        const bins = this.binLeaves(kids.flatMap((kid) => this.splitNode(kid)))
+        if (bins.length <= 1) return [node]
+        return bins.map((bin) => cloneElement(element, { key: this.getKey() }, bin))
+      }
+      return [node]
+    }
+    return [node]
+  }
+
+  private binLeaves(leaves: ReactNode[]): ReactNode[][] {
+    const bins: ReactNode[][] = []
+    let bin: ReactNode[] = []
+    let binLength = 0
+    for (const leaf of leaves) {
+      const length = this.visibleTextLength(leaf)
+      if (binLength > 0 && binLength + length > MAX_TEXT_CHARS) {
+        bins.push(bin)
+        bin = []
+        binLength = 0
+      }
+      bin.push(leaf)
+      binLength += length
+    }
+    if (bin.length > 0) bins.push(bin)
+    return bins
+  }
+
+  private visibleTextLength(node: ReactNode): number {
+    if (typeof node === "string") return node.length
+    if (typeof node === "number") return String(node).length
+    if (Array.isArray(node)) return node.reduce((sum, child) => sum + this.visibleTextLength(child), 0)
+    if (isValidElement(node)) {
+      return this.visibleTextLength((node as ReactElement<{ children?: ReactNode }>).props.children)
+    }
+    return 0
   }
 }
 

@@ -132,3 +132,15 @@ test("an unknown stored server API falls back to auto", async () => {
   await store.getState().load()
   assert.equal(store.getState().serverApi, "auto")
 })
+
+test("message timestamps preference defaults off and survives a restart", async () => {
+  STORE.clear()
+  const first = freshStore()
+  await first.getState().load()
+  assert.equal(first.getState().showMessageTimestamps, false)
+  await first.getState().setShowMessageTimestamps(true)
+
+  const second = freshStore()
+  await second.getState().load()
+  assert.equal(second.getState().showMessageTimestamps, true)
+})

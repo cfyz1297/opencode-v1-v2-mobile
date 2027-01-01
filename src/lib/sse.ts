@@ -40,6 +40,11 @@ export class SSEParser {
 // v1 used to dial without a deadline and hung exactly this way.
 export const CONNECT_TIMEOUT_MS = 15_000
 
+// A healthy stream sends heartbeats or events well inside this window; 45s of
+// silence means the socket is dead (the usual half-open case after Android
+// freezes the app). Used by both transports.
+export const SSE_IDLE_TIMEOUT_MS = 45_000
+
 // One SSE handshake, shared by both transports. The body must keep streaming,
 // so this cannot go through http.ts's fetchWithTimeout(): that one uses the
 // XHR-backed global fetch, which loses ReadableStream on native. A server that

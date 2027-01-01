@@ -6,7 +6,8 @@ import vm from "node:vm"
 import ts from "typescript"
 import { createStore } from "zustand/vanilla"
 import { keepLoadedHistory, messageLimitForTurns, trimToTurns } from "./message-page.ts"
-import { reconcileTemps } from "./message-merge.ts"
+import { applyPartDelta, reconcileTemps } from "./message-merge.ts"
+import { mergeSessionUpdate, withSessionUsage } from "./session-usage.ts"
 
 const SESSION = "ses_refresh"
 
@@ -45,7 +46,8 @@ function harness(pageSize: number, previous: ReturnType<typeof history>) {
     "./connections": { useConnections: connections },
     "./settings": { useSettings: { getState: () => ({ pageSize }) } },
     "../lib/prompt-from-parts": { extractPromptFromParts: () => ({ text: "" }) },
-    "../lib/message-merge": { reconcileTemps },
+    "../lib/message-merge": { reconcileTemps, applyPartDelta },
+    "../lib/session-usage": { mergeSessionUpdate, withSessionUsage },
     "../lib/session-load-reconcile": {
       isColdSessionLoad: () => false,
       isLiveEventForSession: () => true,
@@ -103,4 +105,38 @@ test("a slow refresh for the previous session cannot overwrite the one now open"
   h.store.setState({ currentSession: { id: "ses_other", title: "other" }, messages: [] })
   await slow
   assert.deepEqual(h.store.getState().messages, [], "another session's refresh must not land here")
+})
+
+test("a streamed message.part.delta appends to the matching part", () => {
+  const h = harness(3, history(1, 2))
+  h.store.getState().handleEvent({
+    type: "message.part.delta",
+    properties: { sessionID: SESSION, messageID: "m001", partID: "p1", field: "text", delta: " world" },
+  })
+  assert.equal(h.store.getState().parts.m001[0].text, "t1 world")
+})
+
+test("session.usage updates the open session and a later session.updated keeps it", () => {
+  const h = harness(3, history(1, 2))
+  h.store.setState({ sessions: [{ id: SESSION, title: "old" }] })
+  h.store.getState().handleEvent({
+    type: "session.usage",
+    properties: { sessionID: SESSION, cost: 1.25, tokens: { input: 2, output: 3 } },
+  })
+  assert.equal(h.store.getState().currentSession.cost, 1.25)
+  assert.equal(h.store.getState().sessions[0].cost, 1.25)
+  h.store.getState().handleEvent({
+    type: "session.updated",
+    properties: { info: { id: SESSION, title: "renamed" } },
+  })
+  assert.equal(h.store.getState().currentSession.title, "renamed")
+  assert.equal(h.store.getState().currentSession.cost, 1.25)
+  assert.deepEqual(h.store.getState().sessions[0].tokens, { input: 2, output: 3 })
+})
+
+test("message.removed drops the message and its parts from the open transcript", () => {
+  const h = harness(3, history(1, 2))
+  h.store.getState().handleEvent({ type: "message.removed", properties: { sessionID: SESSION, messageID: "m001" } })
+  assert.deepEqual(h.store.getState().messages.map((m: { id: string }) => m.id), ["m002"])
+  assert.equal(h.store.getState().parts.m001, undefined)
 })

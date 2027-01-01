@@ -12,6 +12,7 @@
     "sections": {
       "security": "Security",
       "notifications": "Notifications",
+      "display": "Display",
       "privacy": "Privacy",
       "providers": "Providers",
       "about": "About",
@@ -44,6 +45,12 @@
         "granted": "Allowed — notifications will arrive",
         "blocked": "Blocked by Android. Allow notifications for OpenCode in system settings.",
         "openSettings": "Open"
+      }
+    },
+    "display": {
+      "messageTimestamps": {
+        "label": "Message timestamps",
+        "description": "Show the date and time each message was sent"
       }
     },
     "privacy": {
@@ -469,6 +476,9 @@
       "revertHere": "Reset to this point",
       "failed": "Run failed",
       "file": "Attached file"
+    },
+    "codeBlock": {
+      "showAll": "Show all {{count}} lines"
     },
     "variantPicker": {
       "title": "Reasoning Effort",

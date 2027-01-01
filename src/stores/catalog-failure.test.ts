@@ -18,9 +18,9 @@ import { runInNewContext } from "node:vm"
 const require = createRequire(import.meta.url)
 const ts = require("typescript")
 
-function fakeClient(providerList: () => Promise<unknown>) {
+function fakeClient(providerList: () => Promise<unknown>, agents = [{ id: "build", name: "Build" }]) {
   return {
-    agent: { list: async () => [{ id: "build", name: "Build" }] },
+    agent: { list: async () => agents },
     command: { list: async () => [] },
     provider: { list: providerList },
   }
@@ -34,7 +34,11 @@ function freshCatalog(providerList: () => Promise<unknown>) {
 
   // The connection between loads: the same server (a resume refresh) or a
   // different one (the user switched servers).
-  const state = { client: fakeClient(providerList), id: "conn-1" }
+  const state: {
+    client: ReturnType<typeof fakeClient>
+    id: string
+    clientForDirectory?: (directory?: string) => ReturnType<typeof fakeClient> | null
+  } = { client: fakeClient(providerList), id: "conn-1" }
 
   const modules: Record<string, unknown> = {
     zustand: {
@@ -48,7 +52,13 @@ function freshCatalog(providerList: () => Promise<unknown>) {
       },
     },
     "./connections": {
-      useConnections: { getState: () => ({ client: state.client, activeConnection: { id: state.id } }) },
+      useConnections: {
+        getState: () => ({
+          client: state.client,
+          clientForDirectory: state.clientForDirectory,
+          activeConnection: { id: state.id },
+        }),
+      },
     },
     "../lib/model-selection": { chooseModelSelection: ({ existing }: { existing: unknown }) => existing },
     "../lib/providers-ui": { isFreeModel: () => false },
@@ -113,4 +123,23 @@ test("a failed fetch on another connection does not inherit the old server's mod
   await catalog.getState().load()
 
   assert.equal(catalog.getState().providers.length, 0, "first server's models must not leak to the second")
+})
+
+test("loading a session's directory uses that project's client and catalog", async () => {
+  const { catalog, state } = freshCatalog(async () => oneProvider)
+  const projectClient = fakeClient(async () => oneProvider, [{ id: "review", name: "Review" }])
+  state.clientForDirectory = (directory) => (directory === "/project" ? projectClient : null)
+  await catalog.getState().load("/project")
+  assert.equal(catalog.getState().agent, "review")
+  assert.deepEqual(catalog.getState().agents.map((a: { id?: string }) => a.id), ["review"])
+})
+
+test("a stale agent from another project is replaced by the new project's agent", async () => {
+  const { catalog, state } = freshCatalog(async () => oneProvider)
+  await catalog.getState().load()
+  catalog.getState().setAgent("build")
+  const projectClient = fakeClient(async () => oneProvider, [{ id: "review", name: "Review" }])
+  state.clientForDirectory = (directory) => (directory === "/project" ? projectClient : null)
+  await catalog.getState().load("/project")
+  assert.equal(catalog.getState().agent, "review")
 })

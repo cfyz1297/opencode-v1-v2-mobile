@@ -11,6 +11,8 @@ import { groupParts } from "../../lib/part-runs"
 import { isImageMime } from "../../lib/file-attachment"
 import type { RunTotals } from "../../lib/message-run"
 import type { Message, Part } from "../../lib/sdk"
+import { formatMessageTimestamp } from "../../lib/message-timestamp"
+import { boundForDisplay, chunkText } from "../../lib/text-bounds"
 
 const SCREEN_WIDTH = Dimensions.get("window").width
 
@@ -34,6 +36,8 @@ interface Props {
   // Tokens/cost summed over the whole run (see runTotals). Falls back to the
   // message's own usage when the caller has no run context (demo screen).
   totals?: RunTotals
+  showTimestamp?: boolean
+  timestampLocale?: string
 }
 
 // TODO: Replace with streamdown-rn once React 19 types PR lands - it has
@@ -48,10 +52,13 @@ export const MessageBubble = memo(
     continued = false,
     showMeta = true,
     totals,
+    showTimestamp = false,
+    timestampLocale,
   }: Props) {
     const isUser = message.role === "user"
     const { t } = useTranslation()
     const [copied, setCopied] = useState(false)
+    const timestamp = showTimestamp ? formatMessageTimestamp(message.time.created, timestampLocale) : undefined
 
     const textParts = parts.filter((p) => p.type === "text")
     // Every file part, not only images: a text/JSON/PDF attachment sent from
@@ -108,9 +115,23 @@ export const MessageBubble = memo(
             <Text style={[s.role, isUser && s.roleUser, isDark && s.textWhite]}>
               {isUser ? t("history.user") : t("history.assistant")}
             </Text>
-            {message.model && <Text style={[s.modelTag, isDark && s.modelTagDark]}>{message.model.modelID}</Text>}
-            {!isUser && message.modelID && <Text style={[s.modelTag, isDark && s.modelTagDark]}>{message.modelID}</Text>}
+            {message.model && (
+              <Text style={[s.modelTag, isDark && s.modelTagDark]} numberOfLines={1}>
+                {boundForDisplay(message.model.modelID, 200)}
+              </Text>
+            )}
+            {!isUser && message.modelID && (
+              <Text style={[s.modelTag, isDark && s.modelTagDark]} numberOfLines={1}>
+                {boundForDisplay(message.modelID, 200)}
+              </Text>
+            )}
           </View>
+        )}
+
+        {timestamp && (
+          <Text style={[s.timestamp, isDark && s.timestampDark]} testID={`message-timestamp-${message.id}`}>
+            {timestamp}
+          </Text>
         )}
 
         {/* Image attachments */}
@@ -128,7 +149,7 @@ export const MessageBubble = memo(
                     <Image source={{ uri: fp.url }} style={s.attachedImage} resizeMode="cover" />
                     {fp.filename && (
                       <Text style={[s.imageLabel, isDark && s.imageLabelDark]} numberOfLines={1}>
-                        {fp.filename}
+                        {boundForDisplay(fp.filename, 500)}
                       </Text>
                     )}
                   </>
@@ -176,9 +197,15 @@ export const MessageBubble = memo(
         {!isUser && message.error && (
           <View style={s.errorRow}>
             <Ionicons name="alert-circle" size={14} color="#ef4444" />
-            <Text style={s.errorText} selectable>
-              {message.error.message || t("chat.message.failed")}
-            </Text>
+            {/* Provider error strings can be arbitrarily long; chunking keeps
+                each Text measure bounded while showing the whole reason. */}
+            <View style={s.errorTextWrap}>
+              {chunkText(message.error.message || t("chat.message.failed")).map((chunk, index) => (
+                <Text key={index} style={s.errorText} selectable>
+                  {chunk}
+                </Text>
+              ))}
+            </View>
           </View>
         )}
 
@@ -271,6 +298,8 @@ export const MessageBubble = memo(
     if (prev.onRevert !== next.onRevert) return false
     if (prev.continued !== next.continued) return false
     if (prev.showMeta !== next.showMeta) return false
+    if (prev.showTimestamp !== next.showTimestamp) return false
+    if (prev.timestampLocale !== next.timestampLocale) return false
     // runTotals rebuilds its objects on every transcript update, so compare the
     // values — a reference check would re-render every bubble while streaming.
     if (prev.totals?.tokens !== next.totals?.tokens || prev.totals?.cost !== next.totals?.cost) return false
@@ -298,6 +327,8 @@ const s = StyleSheet.create({
   role: { fontSize: 13, fontWeight: "600", color: "#666666" },
   roleUser: { color: "#0a0a0a" },
   textWhite: { color: "#ffffff" },
+  timestamp: { alignSelf: "flex-end", marginTop: -4, marginBottom: 6, fontSize: 11, color: "#737373" },
+  timestampDark: { color: "#a3a3a3" },
 
   modelTag: {
     fontSize: 11,
@@ -328,7 +359,8 @@ const s = StyleSheet.create({
 
   // Failed run: the server's reason, verbatim.
   errorRow: { flexDirection: "row", alignItems: "flex-start", gap: 6, marginTop: 8 },
-  errorText: { fontSize: 13, lineHeight: 19, color: "#ef4444", flex: 1 },
+  errorTextWrap: { flex: 1 },
+  errorText: { fontSize: 13, lineHeight: 19, color: "#ef4444" },
 
   // Images
   imageScroll: { marginBottom: 8 },

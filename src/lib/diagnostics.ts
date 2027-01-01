@@ -112,6 +112,7 @@ export async function probeConnection(url: string, auth?: { username: string; pa
     serverApi = chosen.api
     root = rootAttempt
     internet = internetAttempt
+    health.authProvided = Boolean(auth?.password)
   } else {
     // Any URL printed in the report is scrubbed, including a malformed one:
     // scrubString splits on whitespace, so a password containing a space would

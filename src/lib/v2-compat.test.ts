@@ -608,6 +608,27 @@ describe("V2EventAdapter", () => {
     assert.deepEqual(a.adapt({ type: "server.connected", data: {} }), [])
     assert.deepEqual(a.adapt({ type: "session.inbox.enqueued", data: {} }), [])
   })
+
+  it("maps session.usage.updated to a session-level usage event, never a message", () => {
+    const a = adapter()
+    const out = a.adapt({
+      type: "session.usage.updated",
+      data: {
+        sessionID: "ses_1",
+        cost: 1.25,
+        tokens: { input: 100, output: 20, reasoning: 5, cache: { read: 10, write: 2 } },
+      },
+    })
+    assert.deepEqual(out.map((e) => e.type), ["session.usage"])
+    assert.deepEqual(out[0].properties, {
+      sessionID: "ses_1",
+      cost: 1.25,
+      tokens: { input: 100, output: 20, reasoning: 5, cache: { read: 10, write: 2 } },
+    })
+    assert.deepEqual(a.adapt({ type: "session.usage.updated", data: { sessionID: "ses_1" } }), [])
+    const costOnly = a.adapt({ type: "session.usage.updated", data: { sessionID: "ses_1", cost: 0.5 } })
+    assert.deepEqual(costOnly[0].properties, { sessionID: "ses_1", cost: 0.5 })
+  })
 })
 
 // --- BUG-004: model questions are V2 forms with metadata.kind "question" ----

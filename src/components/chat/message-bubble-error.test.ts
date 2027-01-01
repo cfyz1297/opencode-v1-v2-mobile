@@ -41,6 +41,8 @@ function component() {
     "./CompactionCard": { CompactionCard: "CompactionCard" },
     "../../lib/part-runs": { groupParts: () => [] },
     "../../lib/file-attachment": { isImageMime: (mime?: string) => !!mime && mime.startsWith("image/") },
+    "../../lib/message-timestamp": { formatMessageTimestamp: () => undefined },
+    "../../lib/text-bounds": { boundForDisplay: (text: string) => text, chunkText: (text: string) => [text] },
   }
   const output = ts.transpileModule(
     readFileSync(fileURLToPath(new URL("./MessageBubble.tsx", import.meta.url).href), "utf8"),

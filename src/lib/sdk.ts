@@ -1,13 +1,15 @@
 // SDK client wrapper for React Native
 // We create our own lightweight client that mirrors the opencode SDK patterns
 // but works in React Native environment
-// expo/fetch provides WinterCG-compliant fetch with ReadableStream support for SSE
+// SSE uses XHR progressive streaming on device (sse-xhr.ts); expo/fetch is the
+// Node-test fallback when XMLHttpRequest is absent.
 //
 // NOTE (V2): the app still consumes the V1-shaped client below (see AGENTS.md);
 // every method now talks to the opencode V2 HTTP API and maps payloads through
 // src/lib/v2-compat.ts so stores/screens stay untouched.
 import { fetch as expoFetch } from "expo/fetch"
-import { CONNECT_TIMEOUT_MS, dialStream, SSEParser } from "./sse"
+import { SSEParser } from "./sse"
+import { streamSseText } from "./sse-xhr"
 import { ApiError, apiErrorFor } from "./api-error"
 import { createHeaders, fetchWithTimeout, request } from "./http"
 import { detectServerApi, type ProbeRequest, type ServerApi, type ServerIdentity } from "./api-detect"
@@ -308,79 +310,47 @@ function createV2Client(config: ClientConfig) {
         // hold every event until the connection closes.
         headers["Accept-Encoding"] = "identity"
 
-        // Must use expo/fetch for ReadableStream support on native.
-        //
-        // Headers must arrive within CONNECT_TIMEOUT_MS (see dialStream): a
-        // black-holed host accepts the socket and then never answers, so
-        // without this the stream hangs forever, no event ever arrives, and
-        // the caller has already reported "connected". Aborting turns that
-        // into a normal reconnect cycle.
-        const response = await dialStream(expoFetch, url, { headers, signal }, CONNECT_TIMEOUT_MS)
-        if (!response.ok || !response.body) {
-          throw apiErrorFor(response.status, `Failed to connect to event stream: ${response.status}`)
-        }
-
-        const reader = response.body.getReader()
-        const decoder = new TextDecoder()
         const parser = new SSEParser()
 
-        let receivedFirstByte = false
-        try {
-          while (true) {
-            const { done, value } = await reader.read()
-            if (done) {
-              console.log("[SSE] stream ended")
-              break
-            }
-            onActivity?.()
-
-            if (!receivedFirstByte) {
-              receivedFirstByte = true
-              console.log(`[SSE] first byte received (${value?.byteLength ?? 0} bytes)`)
+        for await (const text of streamSseText({ url, headers, signal, onActivity, fetchImpl: expoFetch })) {
+          for (const data of parser.push(text)) {
+            let envelope
+            try {
+              envelope = JSON.parse(data)
+            } catch (err) {
+              console.warn("[SSE] Failed to parse event", {
+                length: data.length,
+                error: err instanceof Error ? err.message : String(err),
+              })
+              continue
             }
 
-            for (const data of parser.push(decoder.decode(value, { stream: true }))) {
-              let envelope
+            // Sessions mutate through a handful of V2 event types that only
+            // carry {sessionID, title/slug...} — refetch the full Session
+            // so the stores' full-row merge keeps every field intact.
+            if (envelope.type === "session.created" || envelope.type === "session.renamed") {
+              const sessionID = envelope.data?.sessionID as string | undefined
+              if (!sessionID) continue
               try {
-                envelope = JSON.parse(data)
+                const info = await getSession(sessionID)
+                yield { type: envelope.type === "session.renamed" ? "session.updated" : "session.created", properties: { info } }
               } catch (err) {
-                console.warn("[SSE] Failed to parse event", {
-                  length: data.length,
-                  error: err instanceof Error ? err.message : String(err),
-                })
-                continue
+                console.warn("[SSE] Failed to refetch session after", envelope.type, err)
               }
-
-              // Sessions mutate through a handful of V2 event types that only
-              // carry {sessionID, title/slug...} — refetch the full Session
-              // so the stores' full-row merge keeps every field intact.
-              if (envelope.type === "session.created" || envelope.type === "session.renamed") {
-                const sessionID = envelope.data?.sessionID as string | undefined
-                if (!sessionID) continue
-                try {
-                  const info = await getSession(sessionID)
-                  yield { type: envelope.type === "session.renamed" ? "session.updated" : "session.created", properties: { info } }
-                } catch (err) {
-                  console.warn("[SSE] Failed to refetch session after", envelope.type, err)
-                }
-                continue
-              }
-
-              for (const mapped of eventAdapter.adapt(envelope)) {
-                yield mapped
-              }
+              continue
             }
 
-            // A resume from the background delivers the buffered backlog in a
-            // single burst: reader.read() resolves immediately, so every
-            // iteration is a microtask and no screen update, tap or navigation
-            // gets a turn until the whole backlog is drained. One macrotask per
-            // chunk (a few per second while streaming live) keeps the UI alive.
-            await new Promise((resolve) => setTimeout(resolve, 0))
+            for (const mapped of eventAdapter.adapt(envelope)) {
+              yield mapped
+            }
           }
-        } finally {
-          reader.releaseLock()
+
+          // A resume from the background delivers the buffered backlog in a
+          // single burst: every chunk would otherwise run as one microtask
+          // burst and freeze the UI. One macrotask per chunk keeps it alive.
+          await new Promise((resolve) => setTimeout(resolve, 0))
         }
+        console.log("[SSE] stream ended")
       },
     },
 

@@ -20,6 +20,7 @@ interface Settings {
   pageSize: number
   notifications: Record<Category, boolean>
   locale: LocalePreference
+  showMessageTimestamps: boolean
   // Which server transport connections default to (see ServerApiPreference).
   serverApi: ServerApiPreference
 }
@@ -29,6 +30,7 @@ const DEFAULTS: Settings = {
   pageSize: 10,
   notifications: { ...defaultPreferences },
   locale: "system",
+  showMessageTimestamps: false,
   serverApi: "auto",
 }
 
@@ -38,6 +40,7 @@ interface SettingsState extends Settings {
   setPageSize: (size: number) => Promise<void>
   setNotification: (category: Category, enabled: boolean) => Promise<void>
   setLocale: (locale: LocalePreference) => Promise<void>
+  setShowMessageTimestamps: (show: boolean) => Promise<void>
   setServerApi: (preference: ServerApiPreference) => Promise<void>
 }
 
@@ -47,6 +50,7 @@ function snapshot(get: () => SettingsState): Settings {
     pageSize: get().pageSize,
     notifications: get().notifications,
     locale: get().locale,
+    showMessageTimestamps: get().showMessageTimestamps,
     serverApi: get().serverApi,
   }
 }
@@ -96,6 +100,11 @@ export const useSettings = create<SettingsState>((set, get) => ({
     set({ locale })
     setAppLocale(locale) // applies immediately
     await persist({ ...snapshot(get), locale })
+  },
+
+  setShowMessageTimestamps: async (showMessageTimestamps) => {
+    set({ showMessageTimestamps })
+    await persist({ ...snapshot(get), showMessageTimestamps })
   },
 
   setServerApi: async (preference) => {

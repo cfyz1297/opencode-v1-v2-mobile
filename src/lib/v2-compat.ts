@@ -692,6 +692,39 @@ export class V2EventAdapter {
         return patched ? [...registered, patched] : registered
       }
 
+      case "session.usage.updated": {
+        // Cumulative session totals: route them as session-level usage, never
+        // onto a message (per-message tokens/cost come from step.ended).
+        const sessionID = String(data.sessionID ?? "")
+        if (!sessionID) return []
+        const cost = data.cost as number | undefined
+        const tokens = data.tokens as
+          | { input?: number; output?: number; reasoning?: number; cache?: { read?: number; write?: number } }
+          | undefined
+        if (cost === undefined && !tokens) return []
+        return [
+          {
+            type: "session.usage",
+            properties: {
+              sessionID,
+              ...(cost !== undefined ? { cost } : {}),
+              ...(tokens
+                ? {
+                    tokens: {
+                      input: tokens.input ?? 0,
+                      output: tokens.output ?? 0,
+                      ...(tokens.reasoning !== undefined ? { reasoning: tokens.reasoning } : {}),
+                      ...(tokens.cache
+                        ? { cache: { read: tokens.cache.read ?? 0, write: tokens.cache.write ?? 0 } }
+                        : {}),
+                    },
+                  }
+                : {}),
+            },
+          },
+        ]
+      }
+
       case "session.text.started":
       case "session.reasoning.started": {
         // BUG-033: clear accum for this key so a repeated started event

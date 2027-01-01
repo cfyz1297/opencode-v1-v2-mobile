@@ -56,7 +56,9 @@ import { computeSessionStats } from "../../src/lib/session-stats"
 import { useEvents, refreshPending } from "../../src/stores/events"
 import { useConnections } from "../../src/stores/connections"
 import { useAuth } from "../../src/stores/auth"
+import { useSettings } from "../../src/stores/settings"
 import { useCatalog } from "../../src/stores/catalog"
+import { resolveSendAgent } from "../../src/lib/agent-selection"
 import { useSpeech } from "../../src/lib/speech"
 import { adaptiveLayout } from '../../src/lib/adaptive-layout'
 import { TabletSessions } from '../../src/components/TabletSessions'
@@ -142,6 +144,8 @@ export default function SessionScreen() {
   const isDark = colorScheme === "dark"
   const insets = useSafeAreaInsets()
   const { t } = useTranslation()
+  const { locale, showMessageTimestamps } = useSettings()
+  const timestampLocale = locale === "system" ? undefined : locale
   const window = useWindowDimensions()
   const layout = adaptiveLayout(window.width)
 
@@ -155,7 +159,9 @@ export default function SessionScreen() {
   // connection) — refetch instead of showing a blank list; the sheet fills in
   // as soon as the response lands.
   const openModelPicker = useCallback(() => {
-    if (useCatalog.getState().providers.length === 0) void useCatalog.getState().load()
+    if (useCatalog.getState().providers.length === 0) {
+      void useCatalog.getState().load(useSessions.getState().currentSession?.directory)
+    }
     // Same as the effort picker: the sheet opens without an input of its own,
     // and an IME that is already up stays over it (gorhom only reacts to
     // keyboard *changes* after mount), hiding the lower half of the list.
@@ -567,6 +573,9 @@ export default function SessionScreen() {
           ? connState.clientForDirectory(current.directory) ?? connState.client
           : connState.client
         if (c) refreshPending(c, id)
+        // Refresh the catalog for this session's project so an agent from
+        // another project cannot be sent here.
+        void useCatalog.getState().load(current.directory)
         // Subagent rows in the transcript read from this map; a fresh run can
         // have dispatched children while this screen was closed.
         void useSessions.getState().loadChildren(id)
@@ -1017,7 +1026,8 @@ export default function SessionScreen() {
     // Messages are queued server-side when the session is busy.
     // No need to abort - just send and it will be processed after current response.
     try {
-      await sendMessage(text, model || undefined, agent || undefined, files, variant || undefined)
+      const sendAgent = resolveSendAgent(agent || undefined, agents)
+      await sendMessage(text, model || undefined, sendAgent, files, variant || undefined)
     } catch (err) {
       console.error("Send failed:", err)
       // Restore the user's text and attachments so their input isn't lost.
@@ -1353,35 +1363,152 @@ export default function SessionScreen() {
 
   const navigation = useNavigation()
 
-  // Header options are set through an effect, not inline on the Stack.Screen
-  // element: this screen re-renders on every streamed part, and inline options
-  // re-registered the native header on each render — the race behind the
-  // react-native-screens "child already has a parent" crash when leaving a
-  // session mid-stream (upstream v0.4.17, Sentry OPENCODE-MOBILE-6/-7).
-  // contextPercent is in the deps so the ring still updates, but only when the
-  // visible data changes.
+  // Header gating (#325): a native header update must never be pushed for a
+  // different session, while this screen is unfocused, or inside a native
+  // push/pop transition — react-native-screens re-adds its header subviews
+  // and can throw "child already has a parent" when that interleaves with
+  // Fabric transitions. Refs update synchronously in navigation listeners;
+  // dependency changes mid-transition are applied on transitionEnd/fallback.
+  const focusedRef = useRef(false)
+  const closingRef = useRef(false)
+  const transitioningRef = useRef(false)
+  const headerSettledRef = useRef(false)
+  const headerDepsRef = useRef<{
+    sessionId: string | undefined
+    title: string | undefined
+    shortDir: string | null
+    contextPercent: number
+    showInfo: boolean
+    isDark: boolean
+    t: typeof t
+  } | null>(null)
+
   useEffect(() => {
+    headerDepsRef.current = {
+      sessionId: currentSession?.id,
+      title: currentSession?.title,
+      shortDir,
+      contextPercent,
+      showInfo,
+      isDark,
+      t,
+    }
+  })
+
+  const applyHeader = useCallback(() => {
+    if (!focusedRef.current || closingRef.current || transitioningRef.current || !headerSettledRef.current) return
+    const deps = headerDepsRef.current
+    if (!deps || deps.sessionId !== id) return
+    if (!navigation.isFocused()) return
     navigation.setOptions({
-      title: currentSession?.title || t("session.titleFallback"),
+      title: deps.title || deps.t("session.titleFallback"),
       headerRight: () => (
         <View style={s.headerRight}>
-          {shortDir && (
-            <View style={[s.dirBadge, isDark && s.dirBadgeDark]}>
-              <Ionicons name="folder-outline" size={14} color={isDark ? "#888888" : "#666666"} />
-              <Text style={[s.dirText, isDark && s.dirTextDark]}>{shortDir}</Text>
-            </View>
-          )}
+          <View
+            style={[s.dirBadge, deps.isDark && s.dirBadgeDark, !deps.shortDir && s.headerSlotHidden]}
+            accessibilityElementsHidden={!deps.shortDir}
+            importantForAccessibility={deps.shortDir ? "auto" : "no-hide-descendants"}
+          >
+            <Ionicons name="folder-outline" size={14} color={deps.isDark ? "#888888" : "#666666"} />
+            <Text style={[s.dirText, deps.isDark && s.dirTextDark]}>{deps.shortDir ?? " "}</Text>
+          </View>
           <ContextRing
-            percent={contextPercent}
-            isDark={isDark}
-            active={showInfo}
+            percent={deps.contextPercent}
+            isDark={deps.isDark}
+            active={deps.showInfo}
             onPress={() => setShowInfo((v) => !v)}
-            accessibilityLabel={t("chat.sessionInfo.open")}
+            accessibilityLabel={deps.t("chat.sessionInfo.open")}
           />
         </View>
       ),
     })
-  }, [navigation, currentSession?.title, shortDir, showInfo, isDark, t, contextPercent])
+  }, [navigation, id])
+
+  useEffect(() => {
+    let fallback: ReturnType<typeof setTimeout> | undefined
+    let fallbackRetries = 0
+    const clearFallback = () => {
+      if (fallback) clearTimeout(fallback)
+      fallback = undefined
+    }
+    const armFallback = () => {
+      clearFallback()
+      fallbackRetries = 0
+      const fire = () => {
+        fallback = undefined
+        if (!focusedRef.current || closingRef.current) return
+        if (transitioningRef.current) {
+          fallbackRetries += 1
+          if (fallbackRetries <= 20) fallback = setTimeout(fire, 600)
+          return
+        }
+        headerSettledRef.current = true
+        applyHeader()
+      }
+      fallback = setTimeout(fire, 600)
+    }
+    const closingOf = (e: { data?: { closing?: boolean }; closing?: boolean }) =>
+      (e.data?.closing ?? e.closing) === true
+    const onFocus = () => {
+      focusedRef.current = true
+      closingRef.current = false
+      headerSettledRef.current = false
+      armFallback()
+    }
+    const onBlur = () => {
+      focusedRef.current = false
+      headerSettledRef.current = false
+      clearFallback()
+    }
+    const onTransitionStart = (e: { data?: { closing?: boolean }; closing?: boolean }) => {
+      transitioningRef.current = true
+      closingRef.current = closingOf(e)
+      headerSettledRef.current = false
+      if (closingRef.current) clearFallback()
+    }
+    const onTransitionEnd = (e: { data?: { closing?: boolean }; closing?: boolean }) => {
+      transitioningRef.current = false
+      if (closingOf(e)) {
+        closingRef.current = true
+        headerSettledRef.current = false
+        clearFallback()
+        return
+      }
+      closingRef.current = false
+      headerSettledRef.current = true
+      clearFallback()
+      applyHeader()
+    }
+    const onBeforeRemove = () => {
+      closingRef.current = true
+      headerSettledRef.current = false
+      clearFallback()
+    }
+    if (navigation.isFocused()) onFocus()
+    const unsubFocus = navigation.addListener("focus", onFocus)
+    const unsubBlur = navigation.addListener("blur", onBlur)
+    const nav = navigation as unknown as {
+      addListener: (
+        event: "transitionStart" | "transitionEnd" | "beforeRemove",
+        listener: (e: { data?: { closing?: boolean }; closing?: boolean }) => void,
+      ) => () => void
+    }
+    const unsubStart = nav.addListener("transitionStart", onTransitionStart)
+    const unsubEnd = nav.addListener("transitionEnd", onTransitionEnd)
+    const unsubRemove = nav.addListener("beforeRemove", onBeforeRemove)
+    return () => {
+      clearFallback()
+      unsubFocus()
+      unsubBlur()
+      unsubStart()
+      unsubEnd()
+      unsubRemove()
+    }
+  }, [navigation, applyHeader])
+
+  useEffect(() => {
+    applyHeader()
+  }, [applyHeader, currentSession?.id, currentSession?.title, shortDir, contextPercent, showInfo, isDark, t])
 
   return (
     <>
@@ -1570,6 +1697,9 @@ export default function SessionScreen() {
               }}
               keyExtractor={(row) => row.id}
               CellRendererComponent={measureCell}
+              removeClippedSubviews={false}
+              windowSize={7}
+              maxToRenderPerBatch={5}
               renderItem={({ item: row, index }) => {
                 const message = rowMessage(row)
                 const isUser = message.role === "user"
@@ -1582,6 +1712,8 @@ export default function SessionScreen() {
                       message={message}
                       parts={rowParts(row)}
                       isDark={isDark}
+                      showTimestamp={showMessageTimestamps}
+                      timestampLocale={timestampLocale}
                       totals={totals[row.index]}
                       continued={continued}
                       showMeta={showMeta}
@@ -1872,7 +2004,6 @@ export default function SessionScreen() {
               onChangeText={speech.listening ? undefined : setInput}
               editable={!speech.listening}
               multiline
-              maxLength={10000}
               testID="chat-message-input"
             />
             {/* Stop button: when busy — regardless of input, so a follow-up
@@ -2155,6 +2286,7 @@ const s = StyleSheet.create({
 
   // Header
   headerRight: { flexDirection: "row", alignItems: "center", gap: 8 },
+  headerSlotHidden: { opacity: 0 },
   dirBadge: {
     flexDirection: "row",
     alignItems: "center",

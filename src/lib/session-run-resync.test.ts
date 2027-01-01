@@ -791,3 +791,33 @@ test("two runs in a row each report their end", async () => {
   await app.advance(6_000)
   assert.equal(app.notified.filter((n) => n.category === "completed").length, 2)
 })
+
+test("message.part.delta, message.removed and session.usage reach the session store", async () => {
+  const app = harness()
+  app.connect()
+  await app.settle()
+  await app.push({ type: "message.part.delta", properties: { sessionID: SESSION, messageID: "a1", partID: "p1", field: "text", delta: "x" } })
+  await app.push({ type: "message.removed", properties: { sessionID: SESSION, messageID: "a1" } })
+  await app.push({ type: "session.usage", properties: { sessionID: SESSION, cost: 0.5, tokens: { input: 1, output: 2 } } })
+  assert.deepEqual(app.stats.handled, ["message.part.delta", "message.removed", "session.usage"])
+})
+
+test("session.deleted drops the session, its children and the open transcript", async () => {
+  const app = harness()
+  app.connect()
+  await app.settle()
+  app.sessions.setState({
+    sessions: [{ id: SESSION }, { id: "keep" }],
+    childrenByParent: { parent: [{ id: SESSION, parentID: "parent" }, { id: "child-keep", parentID: "parent" }] },
+    currentSession: { id: SESSION },
+    messages: [{ id: "m1" }],
+    parts: { m1: [{ id: "p1" }] },
+  })
+  await app.push({ type: "session.deleted", properties: { info: { id: SESSION, parentID: "parent" } } })
+  const state = app.sessions.getState()
+  assert.deepEqual(state.sessions.map((s: { id: string }) => s.id), ["keep"])
+  assert.deepEqual(state.childrenByParent.parent.map((s: { id: string }) => s.id), ["child-keep"])
+  assert.equal(state.currentSession, null)
+  assert.equal(state.messages.length, 0)
+  assert.equal(Object.keys(state.parts).length, 0)
+})

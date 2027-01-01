@@ -3,6 +3,7 @@ import { View, Text, TouchableOpacity, StyleSheet, useColorScheme, Platform, Scr
 import * as Clipboard from "expo-clipboard"
 import { useTranslation } from "react-i18next"
 import { WIDE_CONTENT_SCROLL_CONFIG } from "../../lib/scroll-config"
+import { boundForDisplay, chunkText, MAX_INITIAL_LINES } from "../../lib/text-bounds"
 
 interface Props {
   code: string
@@ -13,6 +14,11 @@ export function CodeBlock({ code, language }: Props) {
   const isDark = useColorScheme() === "dark"
   const { t } = useTranslation()
   const [copied, setCopied] = useState(false)
+  const [expanded, setExpanded] = useState(false)
+  const lines = code.split("\n")
+  const bounded = lines.length > MAX_INITIAL_LINES || code.length > 2000
+  const visibleLines = expanded ? lines : lines.slice(0, MAX_INITIAL_LINES)
+  const hasMore = lines.length > MAX_INITIAL_LINES
 
   const copy = async () => {
     try {
@@ -25,7 +31,9 @@ export function CodeBlock({ code, language }: Props) {
   return (
     <View style={[styles.container, isDark && styles.containerDark]}>
       <View style={[styles.header, isDark && styles.headerDark]}>
-        <Text style={[styles.language, isDark && styles.languageDark]}>{language || "code"}</Text>
+        <Text style={[styles.language, isDark && styles.languageDark]}>
+          {boundForDisplay(language || "code", 100)}
+        </Text>
         <TouchableOpacity onPress={copy} hitSlop={8}>
           <Text style={[styles.copyBtn, isDark && styles.copyBtnDark]}>
             {copied ? t("chat.message.copied") : t("chat.message.copy")}
@@ -33,10 +41,31 @@ export function CodeBlock({ code, language }: Props) {
         </TouchableOpacity>
       </View>
       <ScrollView {...WIDE_CONTENT_SCROLL_CONFIG} testID="code-block-scroll" contentContainerStyle={styles.codeScroll}>
-        <Text style={[styles.code, isDark && styles.codeDark]} selectable>
-          {code}
-        </Text>
+        {bounded ? (
+          <View>
+            {visibleLines.map((line, idx) => (
+              <View key={idx} style={styles.codeLine}>
+                {chunkText(line).map((chunk, chunkIdx) => (
+                  <Text key={chunkIdx} style={[styles.code, isDark && styles.codeDark]} selectable>
+                    {chunk.length > 0 ? chunk : " "}
+                  </Text>
+                ))}
+              </View>
+            ))}
+          </View>
+        ) : (
+          <Text style={[styles.code, isDark && styles.codeDark]} selectable>
+            {code}
+          </Text>
+        )}
       </ScrollView>
+      {bounded && hasMore && !expanded && (
+        <TouchableOpacity style={styles.expandBtn} onPress={() => setExpanded(true)} testID="code-block-expand" hitSlop={8}>
+          <Text style={[styles.copyBtn, isDark && styles.copyBtnDark]}>
+            {t("chat.codeBlock.showAll", { count: lines.length })}
+          </Text>
+        </TouchableOpacity>
+      )}
     </View>
   )
 }
@@ -81,6 +110,14 @@ const styles = StyleSheet.create({
   },
   codeScroll: {
     padding: 12,
+  },
+  codeLine: {
+    flexDirection: "row",
+  },
+  expandBtn: {
+    paddingHorizontal: 12,
+    paddingVertical: 8,
+    alignItems: "center",
   },
   code: {
     fontFamily: Platform.OS === "ios" ? "Menlo" : "monospace",

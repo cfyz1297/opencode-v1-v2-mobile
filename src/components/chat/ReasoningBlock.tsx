@@ -2,6 +2,7 @@ import { useState } from "react"
 import { View, Text, TouchableOpacity, StyleSheet } from "react-native"
 import { Ionicons } from "@expo/vector-icons"
 import { useTranslation } from "react-i18next"
+import { boundForDisplay, chunkText, MAX_TEXT_CHARS } from "../../lib/text-bounds"
 
 interface Props {
   text: string
@@ -37,9 +38,17 @@ export function ReasoningBlock({ text, isDark, time }: Props) {
           color={isDark ? "#555555" : "#aaaaaa"}
         />
       </View>
-      <Text style={[s.text, isDark && s.textDark]} numberOfLines={expanded ? undefined : 2}>
-        {text}
-      </Text>
+      {expanded ? (
+        chunkText(text).map((chunk, index) => (
+          <Text key={index} style={[s.text, isDark && s.textDark]}>
+            {chunk}
+          </Text>
+        ))
+      ) : (
+        <Text style={[s.text, isDark && s.textDark]} numberOfLines={2}>
+          {boundForDisplay(text, MAX_TEXT_CHARS * 2)}
+        </Text>
+      )}
     </TouchableOpacity>
   )
 }

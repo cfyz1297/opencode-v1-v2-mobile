@@ -54,13 +54,17 @@ test("aborting the caller's signal aborts the dial immediately", async () => {
   await assert.rejects(dial, /abort/i)
 })
 
-// Source-level guard: both transports must dial through the shared deadline.
-// A re-added raw expoFetch in either one silently reintroduces the hang this
-// file exists for (v1 had it until 0.3.22).
-test("both transports dial through the shared deadline", () => {
+// Source-level guard: both transports stream through the shared transport,
+// whose fetch fallback dials with the deadline and whose XHR path aborts the
+// dial at the same deadline.
+test("both transports stream through the shared transport", () => {
   for (const file of ["sdk.ts", "sdk-v1.ts"]) {
     const source = readFileSync(new URL(`./${file}`, import.meta.url), "utf8")
-    assert.match(source, /dialStream\(expoFetch, url, \{[^}]*\}, CONNECT_TIMEOUT_MS\)/, `${file} must dial through dialStream`)
+    assert.match(source, /streamSseText\(\{[^}]*fetchImpl:\s*expoFetch/s, `${file} must stream through streamSseText`)
     assert.doesNotMatch(source, /await expoFetch\(/, `${file} must not dial the event stream directly`)
+    assert.doesNotMatch(source, /getReader\(/, `${file} must not read the stream directly`)
   }
+  const transport = readFileSync(new URL("./sse-xhr.ts", import.meta.url), "utf8")
+  assert.match(transport, /dialStream\(fetchImpl, options\.url,/, "fetch fallback must keep the dial deadline")
+  assert.match(transport, /SSE_IDLE_TIMEOUT_MS/, "stream idle watchdog must exist")
 })

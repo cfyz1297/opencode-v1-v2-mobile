@@ -67,6 +67,10 @@ function RootLayout() {
     // handled twice (BUG-005).
     let initialHandled = false
     let initial: { sessionId?: string; category?: string } | null = null
+    // Two notification taps delivered back-to-back (e.g. a duplicate push)
+    // pushed two session screens while the first transition was in flight,
+    // crashing native header re-attach (upstream #325). Ignore taps within 1s.
+    let lastNotificationPushAt = 0
     ;(async () => {
       const response = await notifications.getInitialResponse()
       if (response) {
@@ -80,6 +84,9 @@ function RootLayout() {
       if (initialHandled && data.sessionId === initial?.sessionId && data.category === initial?.category) {
         return // already routed from cold-start
       }
+      const now = Date.now()
+      if (now - lastNotificationPushAt < 1000) return
+      lastNotificationPushAt = now
       if (data.sessionId) router.push(`/session/${data.sessionId}`)
       else router.push("/")
     })

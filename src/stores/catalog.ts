@@ -47,7 +47,7 @@ interface CatalogState {
   loaded: boolean
 
   // Actions
-  load: () => Promise<void>
+  load: (directory?: string) => Promise<void>
   setAgent: (name: string) => void
   setModel: (selection: ModelSelection | null) => void
   setVariant: (variant: string | null) => void
@@ -66,9 +66,11 @@ export const useCatalog = create<CatalogState>((set, get) => ({
   variant: null,
   loaded: false,
 
-  load: async () => {
-    const { client, activeConnection } = useConnections.getState()
+  load: async (directory) => {
+    const connState = useConnections.getState()
+    const { activeConnection } = connState
     const scope = activeConnection?.id ?? null
+    const client = directory ? (connState.clientForDirectory?.(directory) ?? connState.client) : connState.client
     if (!client) return
 
     const [agentResult, commandResult, providerResult] = await Promise.all([
@@ -77,8 +79,10 @@ export const useCatalog = create<CatalogState>((set, get) => ({
       client.provider.list().catch(() => null),
     ])
 
-    // Ignore in-flight responses from a connection that is no longer active.
-    if (useConnections.getState().client !== client || (useConnections.getState().activeConnection?.id ?? null) !== scope) return
+    // Ignore in-flight responses from a connection or project that changed.
+    const after = useConnections.getState()
+    const afterClient = directory ? (after.clientForDirectory?.(directory) ?? after.client) : after.client
+    if (afterClient !== client || (after.activeConnection?.id ?? null) !== scope) return
 
     const agents = Array.isArray(agentResult) ? agentResult : []
     const commands = Array.isArray(commandResult) ? commandResult : []

@@ -9,6 +9,7 @@ import { delegatedAgent, delegatedDescription, isShellTool, toolCommand, toolDet
 import { formatToolDuration } from "../../lib/tool-duration"
 import { isLiveTool } from "../../lib/tool-summary"
 import { useTickingNow } from "../../lib/use-ticking-now"
+import { boundForDisplay } from "../../lib/text-bounds"
 
 const TOOL_ICONS: Record<string, string> = {
   read: "glasses-outline",
@@ -56,7 +57,7 @@ function BashDetail({ input, output, isDark }: { input: unknown; output: unknown
       {out !== undefined && out.length > 0 && (
         <View style={[s.codeBlock, isDark && s.codeBlockDark, { marginTop: 6 }]}>
           <Text style={[s.codePre, isDark && s.codePteDark]} selectable numberOfLines={80}>
-            {out}
+            {boundForDisplay(out)}
           </Text>
         </View>
       )}
@@ -94,7 +95,7 @@ function WriteDetail({ input, isDark }: { input: unknown; isDark: boolean }) {
       {typeof content === "string" && content.length > 0 && (
         <View style={[s.codeBlock, isDark && s.codeBlockDark, { marginTop: 6 }]}>
           <Text style={[s.codePre, isDark && s.codePteDark]} selectable numberOfLines={40}>
-            {content}
+            {boundForDisplay(content)}
           </Text>
         </View>
       )}
@@ -134,7 +135,7 @@ function EditDetail({ input, output, isDark }: { input: unknown; output: unknown
       {text && (
         <View style={[s.codeBlock, isDark && s.codeBlockDark, { marginTop: 6 }]}>
           <Text style={[s.codePre, isDark && s.codePteDark]} selectable numberOfLines={40}>
-            {text}
+            {boundForDisplay(text)}
           </Text>
         </View>
       )}
@@ -149,7 +150,7 @@ function PatchDetail({ input, isDark }: { input: unknown; isDark: boolean }) {
       {typeof patch === "string" && patch.length > 0 && (
         <View style={[s.codeBlock, isDark && s.codeBlockDark]}>
           <Text style={[s.codePre, isDark && s.codePteDark]} selectable numberOfLines={60}>
-            {patch}
+            {boundForDisplay(patch)}
           </Text>
         </View>
       )}
@@ -174,7 +175,7 @@ function GlobGrepDetail({ input, output, isDark }: { input: unknown; output: unk
       {results && results.length > 0 && (
         <View style={[s.codeBlock, isDark && s.codeBlockDark, { marginTop: 6 }]}>
           <Text style={[s.codePre, isDark && s.codePteDark]} selectable numberOfLines={30}>
-            {results}
+            {boundForDisplay(results)}
           </Text>
         </View>
       )}
@@ -205,7 +206,7 @@ function TaskDetail({ input, isDark }: { input: unknown; isDark: boolean }) {
       {typeof prompt === "string" && prompt.length > 0 && (
         <View style={[s.codeBlock, isDark && s.codeBlockDark, { marginTop: 6 }]}>
           <Text style={[s.codePre, isDark && s.codePteDark]} selectable numberOfLines={20}>
-            {prompt}
+            {boundForDisplay(prompt)}
           </Text>
         </View>
       )}
@@ -245,7 +246,7 @@ function GenericDetail({ input, output, isDark }: { input: unknown; output: unkn
     <View style={s.detailSection}>
       <View style={[s.codeBlock, isDark && s.codeBlockDark]}>
         <Text style={[s.codePre, isDark && s.codePteDark]} selectable numberOfLines={30}>
-          {text}
+          {boundForDisplay(text)}
         </Text>
       </View>
     </View>
@@ -293,7 +294,7 @@ function ErrorBanner({ message, isDark }: { message: string; isDark: boolean }) 
     <View style={[s.errorBanner, isDark && s.errorBannerDark]}>
       <Ionicons name="alert-circle" size={14} color="#ef4444" />
       <Text style={s.errorText} numberOfLines={3} selectable>
-        {message}
+        {boundForDisplay(message)}
       </Text>
     </View>
   )

@@ -702,6 +702,7 @@ export default function SessionsScreen() {
 
       <FlatList
         data={rows}
+        removeClippedSubviews={false}
         keyExtractor={(row) => (row.type === "header" ? `dir:${row.directory}` : row.session.id)}
         renderItem={({ item: row }) =>
           row.type === "header" ? (

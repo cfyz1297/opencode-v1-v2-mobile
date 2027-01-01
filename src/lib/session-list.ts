@@ -65,6 +65,11 @@ export async function loadSessionList(
   params?: SessionListParams,
 ): Promise<Session[]> {
   const all = await transport.getExperimental()
-  if (all === null) return transport.getLegacy(legacySessionQuery(params))
+  if (all === null) {
+    // Legacy responses pass through unshaped; an old/proxied server answering
+    // with an envelope/error object must not put a non-array into the store.
+    const legacy = await transport.getLegacy(legacySessionQuery(params))
+    return Array.isArray(legacy) ? legacy : []
+  }
   return normalizeSessions(all, params)
 }

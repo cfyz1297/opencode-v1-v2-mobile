@@ -5,6 +5,7 @@ import { fileURLToPath } from "node:url"
 import { createRequire } from "node:module"
 import { runInNewContext } from "node:vm"
 import { splitTextWithUrls } from "../../lib/linkify.ts"
+import { chunkText, MAX_TEXT_CHARS } from "../../lib/text-bounds.ts"
 
 const require = createRequire(import.meta.url)
 const ts = require("typescript")
@@ -26,6 +27,7 @@ function render(text: string, selectable?: boolean): Node {
     "react/jsx-runtime": { jsx, jsxs: jsx },
     "react-native": { Text: "Text" },
     "../../lib/linkify": { splitTextWithUrls },
+    "../../lib/text-bounds": { chunkText, MAX_TEXT_CHARS },
     "../../lib/i18n/config": { __esModule: true, default: { t: (key: string) => key } },
     "./link-color": { LINK_COLOR: { light: "#111111", dark: "#eeeeee" } },
     "./open-link": { openLink: (url: string) => opened.push(url) },

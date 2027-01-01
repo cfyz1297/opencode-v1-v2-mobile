@@ -12,6 +12,7 @@
     "sections": {
       "security": "安全",
       "notifications": "通知",
+      "display": "显示",
       "privacy": "隐私",
       "providers": "服务商",
       "about": "关于",
@@ -44,6 +45,12 @@
         "granted": "已允许 — 通知会送达",
         "blocked": "已被系统阻止。请在 Android 设置中允许 OpenCode 的通知。",
         "openSettings": "打开"
+      }
+    },
+    "display": {
+      "messageTimestamps": {
+        "label": "消息时间",
+        "description": "显示每条消息的发送日期和时间"
       }
     },
     "privacy": {
@@ -469,6 +476,9 @@
       "revertHere": "重置到此消息",
       "failed": "运行失败",
       "file": "附件文件"
+    },
+    "codeBlock": {
+      "showAll": "显示全部 {{count}} 行"
     },
     "variantPicker": {
       "title": "推理强度",

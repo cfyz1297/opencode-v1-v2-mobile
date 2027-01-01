@@ -11,7 +11,7 @@ const read = (p: string) => readFileSync(path.join(root, p), "utf8")
 
 test("the session-info control is a ring filled by context usage", () => {
   const screen = read("app/session/[id].tsx")
-  assert.match(screen, /<ContextRing[\s\S]{0,200}percent=\{contextPercent\}/)
+  assert.match(screen, /<ContextRing[\s\S]{0,220}percent=\{deps\.contextPercent\}/)
   // The old static stats-chart icon left the percentage one tap away.
   assert.doesNotMatch(screen, /name=\{showInfo \? "stats-chart" : "stats-chart-outline"\}/)
 
