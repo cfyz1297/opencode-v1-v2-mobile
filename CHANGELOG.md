@@ -3,6 +3,16 @@
 Every release, newest first, with the reason behind the change. Patch and minor
 entries from before 0.3.23 were moved here from the README unchanged.
 
+### 0.3.26
+
+- **Safer event streaming.** Both V1 and V2 event streams now use XHR progressive streaming with a 45-second idle watchdog, a bounded response buffer and automatic reconnect; the previous expo/fetch path could abort the process under memory pressure. Streaming `message.part.delta` events are applied as they arrive.
+- **Session lifecycle and live usage.** `session.deleted` and `message.removed` now update the lists and the open transcript, and cumulative `session.usage` updates the session totals without summing per-step snapshots into the cost.
+- **Clearer connection diagnostics and project-scoped agents.** A 401/403 with no credentials sent is reported as "authentication required" instead of "wrong password"; the agent/model catalog refreshes for the open session's project, and an agent from another project is never sent.
+- **Crash and stability fixes.** Native header updates are gated to the focused, settled, non-closing session; transcript and session lists disable Android view clipping and bound their mounted windows; rapid notification taps are deduplicated; a non-array legacy session response no longer crashes the list.
+- **Large content without freezes.** Long markdown text, user prompts, provider errors, reasoning blocks, tool output and code blocks are rendered in bounded pieces (lossless; Copy still receives the full text). Huge code blocks show the first 100 lines with an expand action.
+- **Long prompts and optional message timestamps.** The composer no longer stops at 10,000 characters, and Settings → Display adds an optional timestamp under every message (English, Russian, Simplified Chinese).
+- **Release hardening.** R8 keeps the Expo module classes required for SecureStore and the module registry, and prebuild re-applies that keep rule.
+
 ### 0.3.25
 
 - **An expired provider key can be replaced.** Connected providers on Settings → Providers were inert rows that did nothing on tap and were hidden from the Popular list, so an OpenCode Go key that had expired had no way back into the app. The row is now pressable and opens the existing key screen under a "Change key" label, and the popular list keeps showing other providers you can still connect.
