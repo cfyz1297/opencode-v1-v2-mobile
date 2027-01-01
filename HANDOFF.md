@@ -1,14 +1,23 @@
 # OpenCode Mobile — мастер-документ (форк cfyz1297)
 
-Актуально на **2027-01-01** (последний выпущенный релиз — 0.3.25; изменения ниже не выпущены).
+Актуально на **2027-01-02** (последний выпущенный релиз — 0.3.26).
 
-## Не выпущено: сверка с апстримом v0.4.38 (2027-01-01)
+## Релиз 0.3.26 (2027-01-02)
 
-- Версия остаётся **0.3.25 (90)**: по запросу релиз/тег не выпускались, версия не поднималась.
-- Сверка с `dzianisv/opencode-mobile` v0.4.38: разбор `docs/upstream-review-2027-01-01.md`.
-- Взяты: события `message.part.delta` / `session.deleted` / `message.removed` / `session.usage` (#343), диагностика `auth-required` (#211), каталог агента по проекту сессии, guard legacy-списка сессий (#380), XHR-SSE с idle-watchdog (#336), гейтинг header-слотов (#325), отключение `removeClippedSubviews` и ограничение окна списков (#357/#262), lossless-ограничение длинного markdown/кода/ошибок/ввода (#335/#345), длинные промпты и настройка «Время сообщений» (#234), R8 keep-правило для `expo.modules.**` (#330), дедупликация тапов уведомлений.
-- Не переносились: крупный планировщик `#331`, compact/ultra режимы, LaTeX, ar/ja, AMOLED, Play/F-Droid/Sentry-обвязка и 16 КБ CI-гейт (см. таблицу в разборе).
-- Проверка: `check:versions` 0.3.25 (90), `typecheck` чисто, `npm test` 990 passed, покрытие 96.73/85.51/93.19. CI-фикс после первого пуша: каталог для сессии в другом каталоге больше не подменяет `catalogClient` активного клиента, иначе `useHiddenModels` считал каталог незагруженным и пикер моделей был пустым.
+| Что | Значение |
+|---|---|
+| Версия | **0.3.26**, versionCode **91** (`package.json`, `package-lock.json`, `app.json`, `android/app/build.gradle`) |
+| Тег | `v0.3.26` на `0787038`; CI на теге зелёный: `test`, `build`, `Android roadmap CUA smoke` (run 53211354417) |
+| Release | https://github.com/cfyz1297/opencode-v1-v2-mobile/releases/tag/v0.3.26 — `opencode-mobile-v2.apk` + `SHA256SUMS.txt` |
+| APK | 103 216 974 байт, SHA256 `8625e24c65793d4f4f8e52d9b2e45d78da8594b48a16df7157ec2fc8cac39d02` (артефакт tag-run 53211354417) |
+| Приложение APK | dispatch `Build Android APK` run 53214896215 с `reuse_apk_run_id=53211354417`, `release_tag=v0.3.26`; зелёный, ассеты приложены (`SHA256SUMS.txt` совпал) |
+| Тесты | `npm test` — **990 passed, 0 failed**; покрытие — 96.73 % строк / 85.40 % ветвей / 93.19 % функций |
+| Документы | README.md / README.ru.md переписаны как обычный README: что делает приложение, отличия и вырезанное от апстрима, ссылка на [opencode-termux](https://github.com/cfyz1297/opencode-termux) |
+
+В релиз вошла сверка с `dzianisv/opencode-mobile` v0.4.38 (разбор: `docs/upstream-review-2027-01-01.md`): события `message.part.delta` / `session.deleted` / `message.removed` / `session.usage` (#343), диагностика `auth-required` (#211), каталог агента по проекту сессии, guard legacy-списка сессий (#380), XHR-SSE с idle-watchdog (#336), гейтинг header-слотов (#325), отключение `removeClippedSubviews` и ограничение окна списков (#357/#262), lossless-ограничение длинного markdown/кода/ошибок/ввода (#335/#345), длинные промпты и настройка «Время сообщений» (#234), R8 keep-правило для `expo.modules.**` (#330), дедупликация тапов уведомлений.
+
+Не переносились: крупный планировщик `#331`, compact/ultra режимы, LaTeX, ar/ja, AMOLED, Play/F-Droid/Sentry-обвязка и 16 КБ CI-гейт (см. таблицу в разборе). Описание релиза двуязычное (English, затем Русский), SHA256 указан в обоих разделах; v0.3.25 помечен строкой «⚠️ Устарел — используйте v0.3.26». CI-фикс после первого пуша: каталог для сессии в другом каталоге больше не подменяет `catalogClient` активного клиента, иначе `useHiddenModels` считал каталог незагруженным и пикер моделей был пустым.
+
 
 
 - App: **`cc.agentlabs.opencode`** — Expo/React Native Android-клиент к собственному серверу `opencode serve`. Работает с **обоими поколениями API**: V2 (`/api/*`, opencode 2.x) и V1 (`/session`, `/global/event`, opencode 1.18.x); версия определяется автоматически, в настройках можно включить принудительно.
