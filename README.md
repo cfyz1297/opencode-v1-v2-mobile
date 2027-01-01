@@ -1,114 +1,109 @@
-# OpenCode V1/V2 Mobile (cfyz1297 fork)
+# OpenCode Mobile (Android client for OpenCode)
 
 **English** | [Русский](README.ru.md)
 
-> **Android client for the OpenCode AI coding agent.** Drive your `opencode serve` sessions from a phone: live transcript, tool approvals, diffs, model and reasoning-effort switching — over LAN, Tailscale or a tunnel. Works with **opencode 1.x (V1 API) and 2.x (V2 API), auto-detected.**
+Android client for the [OpenCode](https://github.com/sst/opencode) AI coding agent. It connects to your own `opencode serve` server and lets you drive coding sessions from a phone: live chat, tool approvals, diffs, subagents, model switching and notifications.
 
-A fork of [dzianisv/opencode-mobile](https://github.com/dzianisv/opencode-mobile), built with Expo/React Native. Distributed as an APK from GitHub Releases only — no app stores, no account, no backend of its own: the app talks straight to your server.
+This is a fork of [dzianisv/opencode-mobile](https://github.com/dzianisv/opencode-mobile), built with Expo / React Native. It supports **both opencode API generations** — opencode 1.x (V1) and opencode 2.x (V2) — and detects which one your server speaks automatically.
 
-Version **0.3.26 (91)**, installs over 0.3.25. Every build runs 990 automated tests plus an Android CUA smoke on an emulator.
+**Current version: 0.3.26 (91)**. Installs over 0.3.25. Every build runs the test suite plus an Android emulator smoke test.
 
-| You want… | This repo |
-|---|---|
-| An Android client for **opencode 2.x** (`/api/*`) or **1.x** (`npm i -g opencode-ai`), one APK | yes, auto-detected with a manual override |
-| A client for a server in **Termux** on the same phone, on a laptop or a VPS | yes — see [opencode-termux](#android-the-server-in-termux) below |
-| Approvals, diffs, stop, subagents, questions — from the phone | yes |
-| No telemetry, no account, no Play Store | yes — APK from Releases only |
-| An iOS build | no — the iOS config was removed |
+## Download
 
-## Install
+- **[opencode-mobile-v2.apk](https://github.com/cfyz1297/opencode-v1-v2-mobile/releases/latest/download/opencode-mobile-v2.apk)** (~100 MB)
+- All releases: [GitHub Releases](https://github.com/cfyz1297/opencode-v1-v2-mobile/releases)
 
-- **[Download opencode-mobile-v2.apk](https://github.com/cfyz1297/opencode-v1-v2-mobile/releases/latest/download/opencode-mobile-v2.apk)** (≈100 MB)
-- All releases: [Releases](https://github.com/cfyz1297/opencode-v1-v2-mobile/releases). The file name stays `opencode-mobile-v2.apk`: the update check and the CI signature comparison depend on it.
+The APK is signed with a permanent release key (since 0.2.9), so new versions install over old ones. If you are on a build older than 0.2.9, uninstall it once.
 
-Since `0.2.9` the APK is signed with a permanent key. If you are on an older build, uninstall it **once**; after that updates install in place.
+## Features
 
-## Connecting to an opencode server
+- **Live chat** with streaming text, reasoning, tool calls and diffs in the model's order
+- **Approvals and questions** as inline cards where the agent asked them; they also reach you as notifications while the app is in the background
+- **Subagents** with live status and a tap into the child session
+- **Model picker, favourites, hidden models and reasoning-effort selection**
+- **Long sessions** with a message navigator, prompt-based history paging (5/10/25/50/All) and loaded-history preservation on refresh
+- **Activity folded per answer** into one expandable row with live timer and tool summary
+- **Files and photos** in prompts, edit/revert messages, session compaction summaries
+- **Connections**: multiple servers, passwords in Android Keystore, Cloudflare/ngrok tunnel wizard, connection diagnostics
+- **Privacy**: no telemetry, no account, fixed-text notifications, optional biometric lock, encrypted offline history
+- **Tablet and landscape** layouts; optional message timestamps in Settings → Display
 
-The app speaks both server generations: it probes the address once, remembers the answer per connection, and uses the matching transport — `/global/health` + `/global/event` for V1, `/api/info` + `/api/event` for V2. The probe classifies by response body, never by status code: an unknown route on either generation falls through to the web UI and answers `200 text/html`. **Settings → Server → Server API** forces `v1` or `v2` if auto-detection ever picks wrong.
+## Android server in Termux
 
-### Desktop or VPS (V2)
-
-```bash
-curl -fsSL https://opencode.ai/v2/install | bash
-OPENCODE_SERVER_PASSWORD=yourpassword opencode serve --hostname 0.0.0.0 --port 4096
-```
-
-Then in the app: **Add Connection** → `http://IP:4096`, user `opencode`, the password above.
-
-### Android: the server in Termux
-
-The server for Android is [**opencode-termux**](https://github.com/cfyz1297/opencode-termux): OpenCode 2 compiled for Bionic, so it runs inside Termux with no glibc, no proot and no compatibility layer. The app's intended setup is exactly this — server and client on the same phone, reached over `127.0.0.1`, which is why cleartext to loopback is allowed and a foreground service keeps notifications alive.
+The companion server for Android is **[opencode-termux](https://github.com/cfyz1297/opencode-termux)** — OpenCode 2 compiled for Bionic, so it runs directly in Termux without glibc, proot or a compatibility layer. The intended phone-only setup is the server and this app on the same device over `127.0.0.1`.
 
 ```bash
 curl -fsSL https://raw.githubusercontent.com/cfyz1297/opencode-termux/main/install.sh | bash
 OPENCODE_SERVER_PASSWORD=yourpassword opencode serve --hostname 0.0.0.0 --port 4096
 ```
 
-`opencode upgrade` (or re-running the install command) updates it. Builds from `2.2.5-r1` include the TUI crash fix for Android 17; the server API is the same as the official V2 binary.
+> Server repository: **https://github.com/cfyz1297/opencode-termux**
 
-### V1 servers
+Update the server with `opencode upgrade` or by re-running the install command.
 
-An opencode 1.x server (`npm install -g opencode-ai`) needs no extra setup: the same APK detects it and uses `/session`, `/session/{id}/prompt_async` and `/global/event`. Servers older than 1.18.x are not supported.
+## Connect to a server
 
-## What the app does
+In the app choose **Add Connection** and enter the server address, username `opencode` and your `OPENCODE_SERVER_PASSWORD`.
 
-- **Chat:** live text, reasoning, tools and diffs in the order the model produced them; follow-up messages while a run is working; stop follows the server's real run status, so a run started elsewhere can still be interrupted; edit/revert; compaction summaries; image attachments.
-- **Activity folded per answer:** everything between two answers collapses into one row — `5 · Shell, Read · 12.3s` — with a live timer, a spinner while it works and an error mark on failure. A subagent delegation is never folded.
-- **Subagents:** a row inside the tool card that launched it, with a live status pill and a tap into the child transcript; two counters under the header (current batch / session total); running first, finished newest first; child sessions stay out of the Recent list.
-- **Questions and approvals:** inline cards placed where the question was asked, collapsed to one line after the answer. A question that arrives while the app is closed is picked up on reconnect, because the app adopts the server's active-session list.
-- **Long transcripts:** a navigator over the composer that counts your own messages and steps one at a time; history page measured in prompts (5/10/25/50/All); a foreground refresh keeps what is already loaded.
-- **Session info:** context ring in the header, tokens, context bar and whole-session spend.
-- **Models and agents:** searchable picker grouped by provider, favourites, hidden models, reasoning effort where the model exposes it.
-- **Connections:** several servers, passwords in Keystore/Keychain, honest "Active" (server answered, polled on focus and every 15 s), tunnel wizard for Cloudflare named tunnels and ngrok, providers screen, diagnostics report.
-- **Reliability and privacy:** stream watchdog and transcript re-read after silence, offline encrypted read-only history, biometric unlock, notifications with fixed text, tablet layout, native keyboard inset, no telemetry.
+### Desktop or VPS (opencode 2.x / V2)
 
-## How the fork differs from upstream
+```bash
+curl -fsSL https://opencode.ai/v2/install | bash
+OPENCODE_SERVER_PASSWORD=yourpassword opencode serve --hostname 0.0.0.0 --port 4096
+```
 
-The base is [dzianisv/opencode-mobile](https://github.com/dzianisv/opencode-mobile) at `v0.4.15`; the 1.x transport and the header fix from `v0.4.16`/`v0.4.17` were ported by hand. From `v0.4.15` the fork runs its own version line.
+Connect to `http://IP:4096`. The transport is auto-detected; **Settings → Server → Server API** can force `v1` or `v2` if needed.
 
-| What | Upstream | This fork |
-|---|---|---|
-| Server API | 1.x only | **both** 1.x and 2.x, auto-detected |
-| Delivery | Play, F-Droid, APK, EAS, iOS | APK from GitHub Releases only |
-| Telemetry | Sentry + PostHog | removed |
-| Orientation / layout | portrait only | any; tablet layout from 768 dp |
-| Offline history | none | encrypted read-only copy |
-| Tunnels | connection form only | Cloudflare and ngrok wizard |
-| Run recovery | none | silence watchdog, transcript re-read, active-session resync |
-| Subagents | read-only section above the transcript | a row in the launching card, opens the child session; live status |
-| Long transcripts | floating controls over text | pill navigator over the composer |
-| Tests | `node --test` over a glob | runner + coverage gate + CUA smoke on an emulator |
+### opencode 1.x / V1
 
-The main code pieces: `src/lib/v2-compat.ts` normalizes V2 responses and events to the V1 shape (so stores and screens are shared), `src/lib/sdk-v1.ts` is the V1 transport with `src/lib/api-detect.ts` choosing between them, `src/lib/subagent-status.ts` derives subagent rows, `src/lib/tool-view.ts` renders tool cards, `src/lib/session-stats.ts` computes tokens/context/cost for the ring and the panel.
+Install opencode 1.18.x (`npm install -g opencode-ai`) and run `opencode serve` as usual. The same APK detects `/session` and `/global/event` automatically. Servers older than 1.18.x are not supported.
 
-Not present: provider OAuth (API key only), OpenCode Cloud, iOS builds, store publishing, telemetry.
+### Tunnels
 
-## Security
+If your server is not reachable directly, the connection screen can guide you through a Cloudflare named tunnel or ngrok. Plain `http://` sends the password and transcript unencrypted; use loopback, a private network or HTTPS.
 
-- Passwords and offline history live in the Android Keystore / iOS Keychain with `WHEN_UNLOCKED_THIS_DEVICE_ONLY`: they are not in OS backups and are not restored on another device.
-- Plain `http://` encrypts neither the password nor the transcript; the connection forms warn about it. Loopback (Termux on the same phone) shows no warning — traffic never leaves the device.
-- The app does not request `SYSTEM_ALERT_WINDOW`, and approval/question notifications carry fixed text — no server-supplied tool names, paths or question bodies on the lock screen.
-- No telemetry. Build-time dependencies (Metro/Babel/Expo CLI) report `npm audit` entries; none of that code ships in the APK.
+## What is different from the original
 
-## Building and testing
+This fork keeps the original app's core idea — a native Android client for `opencode serve` — and adds:
+
+- **V1 + V2 support** in one APK with automatic detection, while upstream is V1-only
+- **No store dependency**: APK is distributed from GitHub Releases only, signed with a permanent key
+- **Subagents** shown inline in the launching tool card with live status and navigation into the child session
+- **Long-session tools**: message navigator, prompt-based history paging, session recovery after a dead stream
+- **Android extras**: Cloudflare/ngrok tunnel wizard, encrypted offline history, biometric lock, tablet/landscape layout, optional message timestamps
+- Own test runner with coverage gates and an Android CUA smoke test on every build
+
+### Removed compared to the original
+
+- **Telemetry**: Sentry and PostHog are removed; the app sends no analytics or crash reports
+- **Stores and extra platforms**: no Google Play, F-Droid, EAS or iOS builds — only the GitHub Releases APK
+- **OpenCode Connect waitlist and cloud onboarding** (not part of this fork)
+- **Provider OAuth sign-in**: provider connections use an API key only
+- Upstream marketing/docs-site and store metadata files are not carried in this fork
+
+## Build and test
 
 ```bash
 git clone https://github.com/cfyz1297/opencode-v1-v2-mobile
 cd opencode-v1-v2-mobile
 npm install
-npm run android          # dev build
+npm run android          # development build
+npm run check:versions   # package.json / app.json / lockfile / Gradle parity
+npm run typecheck
+npm test
+npm run test:coverage    # 80% minimum coverage gates
 ```
 
-The release APK is built by GitHub Actions on every push to `main` and on `v*` tags: versions, typecheck and tests first, then `expo prebuild` + `gradlew assembleRelease`, then the CUA smoke on an Android emulator. Gates: `npm test`, `npm run typecheck`, `npm run test:coverage` (80 % floor), `npm run check:versions` (also checks the lockfile).
+Release APKs are built by GitHub Actions on every push to `main` and on `v*` tags, then smoke-tested on an Android emulator.
 
 ## Links
 
-- [CHANGELOG.md](CHANGELOG.md) — every release, why it happened
-- [HANDOFF.md](HANDOFF.md) — engineering log and current state
-- [docs/](docs/) — security reviews and design notes
-- [llms.txt](llms.txt) — machine-readable summary
+- [opencode-termux](https://github.com/cfyz1297/opencode-termux) — OpenCode 2 server for Android / Termux
+- [Upstream project](https://github.com/dzianisv/opencode-mobile)
+- [OpenCode](https://github.com/sst/opencode)
+- [CHANGELOG.md](CHANGELOG.md) — release history
+- [HANDOFF.md](HANDOFF.md) — engineering notes
 
 ## License
 
-MIT — see [LICENSE](LICENSE). Credits: [dzianisv/opencode-mobile](https://github.com/dzianisv/opencode-mobile) (upstream) and [sst/opencode](https://github.com/sst/opencode) (the agent).
+MIT — see [LICENSE](LICENSE). Credits: [dzianisv/opencode-mobile](https://github.com/dzianisv/opencode-mobile) (upstream) and [sst/opencode](https://github.com/sst/opencode).
